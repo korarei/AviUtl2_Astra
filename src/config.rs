@@ -222,12 +222,7 @@ impl Config {
             ("BUILD_DIRECTORY".to_owned(), dir),
         ]);
 
-        let scope = self
-            .scope
-            .set(Arc::new(call.vars().clone()))
-            .set(Arc::new(vars.clone()));
-
-        build.expanded(&scope)?;
+        build.expanded(&self.scope.set(Arc::new(vars.clone())), call.vars())?;
 
         if let Err(err) = build.validate() {
             bail!("configuration validation failed:\n{err}");
@@ -302,7 +297,7 @@ impl Config {
             .cloned()
             .ok_or_else(|| anyhow::anyhow!("task ID '{}' not found", call.id()))?;
 
-        task.expanded(&self.scope.set(Arc::new(call.vars().clone())))?;
+        task.expanded(&self.scope, call.vars())?;
 
         if task.shell.is_none() {
             task.shell.clone_from(&self.defaults.run.shell);
@@ -627,8 +622,9 @@ pub struct Task {
     hidden: bool,
     #[validate(length(min = 1))]
     shell: Option<String>,
+    #[serde(default)]
     #[serde_as(as = "ManyOrOne<_>")]
-    #[validate(custom(function = "validate_run"))]
+    #[validate(custom(function = "validate_strings"))]
     run: Vec<String>,
     #[validate(nested)]
     #[serde_as(as = "ManyOrOne<_>")]
@@ -649,8 +645,13 @@ pub struct Task {
 }
 
 impl Task {
-    pub(crate) fn expanded(&mut self, parent: &Scope) -> anyhow::Result<()> {
-        let scope = expand_map(&mut self.vars, parent)?;
+    pub(crate) fn expanded(&mut self, parent: &Scope, call_vars: &IndexMap<String, String>) -> anyhow::Result<()> {
+        let scope = if call_vars.is_empty() {
+            expand_map(&mut self.vars, parent)?
+        } else {
+            let call_vars = Arc::new(call_vars.clone());
+            expand_map(&mut self.vars, &parent.set(Arc::clone(&call_vars)))?.set(call_vars)
+        };
 
         self.env.values_mut().try_for_each(|val| -> anyhow::Result<()> {
             *val = vars::expand(val, &scope)?;
@@ -846,8 +847,13 @@ pub struct Build {
 }
 
 impl Build {
-    pub(crate) fn expanded(&mut self, parent: &Scope) -> anyhow::Result<()> {
-        let scope = expand_map(&mut self.vars, parent)?;
+    pub(crate) fn expanded(&mut self, parent: &Scope, call_vars: &IndexMap<String, String>) -> anyhow::Result<()> {
+        let scope = if call_vars.is_empty() {
+            expand_map(&mut self.vars, parent)?
+        } else {
+            let call_vars = Arc::new(call_vars.clone());
+            expand_map(&mut self.vars, &parent.set(Arc::clone(&call_vars)))?.set(call_vars)
+        };
 
         if let Some(name) = &mut self.name {
             *name = vars::expand(name, &scope)?;
@@ -2140,14 +2146,6 @@ fn validate_picker(pattern: &str) -> Result<(), ValidationError> {
     {
         return Err(ValidationError::new("invalid_picker")
             .with_message("pick must resolve to a relative path within the zip archive".into()));
-    }
-
-    Ok(())
-}
-
-fn validate_run(run: &[String]) -> Result<(), ValidationError> {
-    if run.is_empty() || run.iter().any(String::is_empty) {
-        return Err(ValidationError::new("length"));
     }
 
     Ok(())
