@@ -8,7 +8,7 @@ backend = "cargo:cargo-about"
 features = "cli"
 
 [[tools."cargo:cargo-deny"]]
-version = "0.22.0"
+version = "0.22.3"
 backend = "cargo:cargo-deny"
 
 [[tools."cargo:cargo-outdated"]]
