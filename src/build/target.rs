@@ -120,6 +120,7 @@ mod tests {
     use crate::config::{Build, BuildType};
     use crate::vars::Scope;
     use anyhow::Context;
+    use indexmap::IndexMap;
     use std::fs;
 
     #[test]
@@ -134,7 +135,7 @@ mod tests {
             "suffix": "anm2",
             "target": { "path": one.clone() }
         }))?;
-        spec.expanded(&Scope::default())?;
+        spec.expanded(&Scope::default(), &IndexMap::new())?;
 
         let files = build(dir.path(), &spec, BuildType::Debug)?;
         assert_eq!(files.len(), 1);
@@ -163,7 +164,7 @@ mod tests {
                 { "name": "two", "path": two }
             ]
         }))?;
-        spec.expanded(&Scope::default())?;
+        spec.expanded(&Scope::default(), &IndexMap::new())?;
 
         let files = build(dir.path(), &spec, BuildType::Release)?;
         assert_eq!(files.len(), 1);
@@ -187,7 +188,7 @@ mod tests {
             "suffix": "anm",
             "target": { "path": one.clone() }
         }))?;
-        spec.expanded(&Scope::default())?;
+        spec.expanded(&Scope::default(), &IndexMap::new())?;
         let files = build(dir.path(), &spec, BuildType::Release)?;
         assert_eq!(files.len(), 1);
         assert!(!files[0].parent().unwrap().join("Default.legacy.aul2").exists());
@@ -198,7 +199,7 @@ mod tests {
             "bundle": true,
             "target": { "name": "one", "path": one }
         }))?;
-        spec.expanded(&Scope::default())?;
+        spec.expanded(&Scope::default(), &IndexMap::new())?;
         let files = build(dir.path(), &spec, BuildType::Debug)?;
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].file_name().unwrap(), "@forced.anm2");

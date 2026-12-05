@@ -1281,7 +1281,9 @@ variables = { BUILD_DIR = "other" }
             .is_err()
     );
 
-    for id in ["empty_run", "empty_command", "empty_shell", "empty_dependency"] {
+    assert!(config.task(&TaskCall::Simple("empty_run".to_owned()))?.run().is_empty());
+
+    for id in ["empty_command", "empty_shell", "empty_dependency"] {
         assert!(config.task(&TaskCall::Simple(id.to_owned())).is_err(), "{id}");
     }
 
@@ -1456,6 +1458,50 @@ targets = [
     let call_with_vars = toml::from_str::<BuildCall>("build = \"main\"\nvars = { CUSTOM_NAME = \"custom_vars\" }")?;
     let build_with_vars = config.build(&call_with_vars, BuildType::Debug)?;
     assert_eq!(build_with_vars.name(), "custom_vars");
+
+    Ok(())
+}
+
+#[test]
+fn call_vars_override_task_and_build_defaults() -> anyhow::Result<()> {
+    let src = r#"
+version = 2
+
+[project]
+name = "demo"
+
+[tasks.worker]
+vars = { DIR = "default-dir", SUB = "${{ DIR }}/sub" }
+run = "echo ${{ DIR }} ${{ SUB }}"
+
+[builds.main]
+vars = { CUSTOM_NAME = "default-name" }
+name = "${{ CUSTOM_NAME }}"
+suffix = ".anm2"
+depends = [{ task = "worker", vars = { DIR = "override-dir" } }]
+targets = [{ path = "scripts/main.lua" }]
+"#;
+
+    let config = load_config(src)?;
+
+    let default_task = config.task(&TaskCall::Simple("worker".to_owned()))?;
+    assert_eq!(default_task.run(), &["echo default-dir default-dir/sub".to_owned()]);
+
+    let build = config.build(
+        &toml::from_str::<BuildCall>("build = \"main\"\nvars = { CUSTOM_NAME = \"override-name\" }")?,
+        BuildType::Debug,
+    )?;
+    assert_eq!(build.name(), "override-name");
+
+    let TaskCall::Detailed { task, vars, .. } = &build.depends()[0] else {
+        panic!("detailed dependency expected");
+    };
+    let overridden_task = config.task(&TaskCall::Detailed {
+        task: task.clone(),
+        env: IndexMap::new(),
+        vars: vars.clone(),
+    })?;
+    assert_eq!(overridden_task.run(), &["echo override-dir default-dir/sub".to_owned()]);
 
     Ok(())
 }
